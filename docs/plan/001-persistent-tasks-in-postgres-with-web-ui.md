@@ -3,57 +3,101 @@ plan_id: 001-persistent-tasks-in-postgres-with-web-ui
 spec: 001-persistent-tasks-in-postgres-with-web-ui
 feature: Persistent tasks in Postgres with web UI to view and create tasks
 gitops_app: ika100-demo/taskboard39-gitops
-status: draft
+status: completed
 repos:
-  - id: taskboard39-gitops
-    shape: gitops-app
-    summary: Declare the tasks database and wire the Task API and the website to it
-    acs: [AC-001.1, AC-001.4, AC-001.5]
-    criteria:
-      - "Given the rendered dev overlay, when Argo reconciles it, then a Postgres database exists for taskboard39 and the taskboard39-api Deployment receives DATABASE_URL and PG* from its generated Secret (system AC-001.1)"
-      - "Given the rendered dev overlay, when taskboard39-web starts, then its environment holds TASK_API_URL=http://taskboard39-api and no database variables (system AC-001.4, AC-001.5)"
-    order: before-merge
-    gitops:
-      - {resource: postgres}
-      - {uses: postgres, component: taskboard39-api}
-      - {env: {TASK_API_URL: 'http://taskboard39-api'}, component: taskboard39-web}
-    depends_on: []
-    done: false
-  - id: taskboard39-api
-    shape: service-python
-    summary: Store tasks in Postgres so they survive restarts and are shared by every instance
-    acs: [AC-001.1, AC-001.2, AC-001.3]
-    criteria:
-      - "Given a task created with POST /tasks {\"title\": \"Buy milk\", \"due_date\": \"2027-01-15\"}, when the API process is stopped and a new one is started against the same database (DATABASE_URL), then GET /tasks returns that task exactly once with the same id, title and due_date (system AC-001.1)"
-      - "Given two API instances using the same database, when a task is created through one of them, then GET /tasks on the other returns it exactly once (system AC-001.1)"
-      - "Given an empty database, when a client sends GET /tasks, then the response is 200 with [] (system AC-001.2) (replaces AC-001.5)"
-      - "Given the database-backed API, when clients create and list tasks, then POST /tasks answers 201 with a server-assigned non-empty string id, the trimmed title and due_date (null when omitted), two tasks with equal content get different ids, and GET /tasks answers 200 with every task in creation order, oldest first, even for tasks created in the same millisecond (system AC-001.2)"
-      - "Given a POST /tasks whose title is missing, not a string, empty, only whitespace or longer than 200 characters, or whose due_date is not a YYYY-MM-DD calendar date, when it is sent, then the response is 422 with a detail entry whose loc is [\"body\", \"title\"] or [\"body\", \"due_date\"], and no row is written (system AC-001.2)"
-      - "Given the database is unreachable (also at startup), when a client sends GET /tasks or POST /tasks, then the response is 503 with {\"detail\": \"Database unavailable\"} within 5 seconds, no task is created, GET /ready answers 503 and GET /health stays 200 (system AC-001.3)"
-      - "Given the database was unreachable and is reachable again, when a client sends GET /tasks, POST /tasks and GET /ready without the API being restarted, then they answer 200, 201 and 200, and the tasks table exists (created by the API if missing) (system AC-001.3)"
-    arguments: |
-      Read DATABASE_URL (injected by the platform's `uses: [postgres]`); create the schema at startup idempotently and
-      again lazily when the first start found no database. Replace the in-memory TaskStore behind get_task_store.
-      Order by a database-assigned sequence, not by timestamp. Keep the existing smoke tests; the write smoke stays dev-only.
-    depends_on: []
-    done: false
-  - id: taskboard39-web
-    shape: web-nextjs
-    summary: Start page that lists tasks and creates a task through the Task API
-    acs: [AC-001.4, AC-001.5, AC-001.6, AC-001.7]
-    criteria:
-      - "Given the Task API's GET /tasks answers 200 with tasks, when a user opens /, then the page shows one entry per task in the order of the response (oldest first), each with its title and its due_date as YYYY-MM-DD or the text \"No due date\" when due_date is null (system AC-001.4)"
-      - "Given the Task API's GET /tasks answers 200 with [], when a user opens /, then the page shows the text \"No tasks yet\" (system AC-001.4)"
-      - "Given the start page, when the user enters the title \"Water plants\" and the due date 2027-03-01 and submits the form, then POST /tasks is sent to TASK_API_URL with {\"title\": \"Water plants\", \"due_date\": \"2027-03-01\"}, and on 201 the task appears in the list without a manual reload and both fields are emptied; an empty due date field sends due_date null (system AC-001.5)"
-      - "Given the start page, when the user submits a title that is empty, only whitespace or longer than 200 characters after trimming, then an error message is shown next to the title field, the entered values stay in the form and no POST /tasks is sent (system AC-001.6)"
-      - "Given the Task API answers POST /tasks with 422 and a detail entry whose loc ends in \"title\" (or \"due_date\"), when the form is submitted, then that entry's msg is shown next to that field and the entered values stay in the form (system AC-001.6)"
-      - "Given the Task API is unreachable, slower than 5 seconds or answers GET /tasks with anything but 200 and a JSON array, when a user opens /, then the page shows \"Tasks could not be loaded\" instead of the list (system AC-001.7)"
-      - "Given the Task API is unreachable, slower than 5 seconds or answers POST /tasks with a response the contract does not list (such as 503), when the user submits the form, then the message \"Task could not be saved\" is shown and the entered values stay in the form (system AC-001.7)"
-    arguments: |
-      The browser never calls the API directly: the page loads tasks server-side and the form submits through a server
-      action or route handler that calls TASK_API_URL (cluster-internal). Document TASK_API_URL in docs/env-vars.md.
-    depends_on: []
-    done: false
+- id: taskboard39-gitops
+  shape: gitops-app
+  summary: Declare the tasks database and wire the Task API and the website to it
+  acs:
+  - AC-001.1
+  - AC-001.4
+  - AC-001.5
+  criteria:
+  - Given the rendered dev overlay, when Argo reconciles it, then a Postgres database exists for taskboard39
+    and the taskboard39-api Deployment receives DATABASE_URL and PG* from its generated Secret (system
+    AC-001.1)
+  - Given the rendered dev overlay, when taskboard39-web starts, then its environment holds TASK_API_URL=http://taskboard39-api
+    and no database variables (system AC-001.4, AC-001.5)
+  order: before-merge
+  gitops:
+  - resource: postgres
+  - uses: postgres
+    component: taskboard39-api
+  - env:
+      TASK_API_URL: http://taskboard39-api
+    component: taskboard39-web
+  depends_on: []
+  done: true
+- id: taskboard39-api
+  shape: service-python
+  summary: Store tasks in Postgres so they survive restarts and are shared by every instance
+  acs:
+  - AC-001.1
+  - AC-001.2
+  - AC-001.3
+  criteria:
+  - 'Given a task created with POST /tasks {"title": "Buy milk", "due_date": "2027-01-15"}, when the API
+    process is stopped and a new one is started against the same database (DATABASE_URL), then GET /tasks
+    returns that task exactly once with the same id, title and due_date (system AC-001.1)'
+  - Given two API instances using the same database, when a task is created through one of them, then
+    GET /tasks on the other returns it exactly once (system AC-001.1)
+  - Given an empty database, when a client sends GET /tasks, then the response is 200 with [] (system
+    AC-001.2) (replaces AC-001.5)
+  - Given the database-backed API, when clients create and list tasks, then POST /tasks answers 201 with
+    a server-assigned non-empty string id, the trimmed title and due_date (null when omitted), two tasks
+    with equal content get different ids, and GET /tasks answers 200 with every task in creation order,
+    oldest first, even for tasks created in the same millisecond (system AC-001.2)
+  - Given a POST /tasks whose title is missing, not a string, empty, only whitespace or longer than 200
+    characters, or whose due_date is not a YYYY-MM-DD calendar date, when it is sent, then the response
+    is 422 with a detail entry whose loc is ["body", "title"] or ["body", "due_date"], and no row is written
+    (system AC-001.2)
+  - 'Given the database is unreachable (also at startup), when a client sends GET /tasks or POST /tasks,
+    then the response is 503 with {"detail": "Database unavailable"} within 5 seconds, no task is created,
+    GET /ready answers 503 and GET /health stays 200 (system AC-001.3)'
+  - Given the database was unreachable and is reachable again, when a client sends GET /tasks, POST /tasks
+    and GET /ready without the API being restarted, then they answer 200, 201 and 200, and the tasks table
+    exists (created by the API if missing) (system AC-001.3)
+  arguments: |
+    Read DATABASE_URL (injected by the platform's `uses: [postgres]`); create the schema at startup idempotently and
+    again lazily when the first start found no database. Replace the in-memory TaskStore behind get_task_store.
+    Order by a database-assigned sequence, not by timestamp. Keep the existing smoke tests; the write smoke stays dev-only.
+  depends_on: []
+  done: true
+- id: taskboard39-web
+  shape: web-nextjs
+  summary: Start page that lists tasks and creates a task through the Task API
+  acs:
+  - AC-001.4
+  - AC-001.5
+  - AC-001.6
+  - AC-001.7
+  criteria:
+  - Given the Task API's GET /tasks answers 200 with tasks, when a user opens /, then the page shows one
+    entry per task in the order of the response (oldest first), each with its title and its due_date as
+    YYYY-MM-DD or the text "No due date" when due_date is null (system AC-001.4)
+  - Given the Task API's GET /tasks answers 200 with [], when a user opens /, then the page shows the
+    text "No tasks yet" (system AC-001.4)
+  - 'Given the start page, when the user enters the title "Water plants" and the due date 2027-03-01 and
+    submits the form, then POST /tasks is sent to TASK_API_URL with {"title": "Water plants", "due_date":
+    "2027-03-01"}, and on 201 the task appears in the list without a manual reload and both fields are
+    emptied; an empty due date field sends due_date null (system AC-001.5)'
+  - Given the start page, when the user submits a title that is empty, only whitespace or longer than
+    200 characters after trimming, then an error message is shown next to the title field, the entered
+    values stay in the form and no POST /tasks is sent (system AC-001.6)
+  - Given the Task API answers POST /tasks with 422 and a detail entry whose loc ends in "title" (or "due_date"),
+    when the form is submitted, then that entry's msg is shown next to that field and the entered values
+    stay in the form (system AC-001.6)
+  - Given the Task API is unreachable, slower than 5 seconds or answers GET /tasks with anything but 200
+    and a JSON array, when a user opens /, then the page shows "Tasks could not be loaded" instead of
+    the list (system AC-001.7)
+  - Given the Task API is unreachable, slower than 5 seconds or answers POST /tasks with a response the
+    contract does not list (such as 503), when the user submits the form, then the message "Task could
+    not be saved" is shown and the entered values stay in the form (system AC-001.7)
+  arguments: |
+    The browser never calls the API directly: the page loads tasks server-side and the form submits through a server
+    action or route handler that calls TASK_API_URL (cluster-internal). Document TASK_API_URL in docs/env-vars.md.
+  depends_on: []
+  done: true
 gitops_pin: []
 ---
 
